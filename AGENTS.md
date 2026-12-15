@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Dune Rex is a single-page 3D browser game: the game lives in `index.html` (inline CSS + JS), with Three.js r128 and the fonts self-hosted in `vendor/`. There is no build step. It makes no third-party requests, so never add a CDN, Google Fonts or any other third-party URL. `npm run check` rejects them. It must stay playable on a phone (touch) and on a PC (keyboard + mouse).
+Dune Rex is a single-page 3D browser game: the game lives in `index.html` (inline CSS + JS), with Three.js r128 and the fonts self-hosted in `vendor/`. There is no build step. It deploys to Railway as a Caddy Docker image (see README > Hosting) behind a CSP that allows only its own origin, so never add a CDN, Google Fonts or any other third-party URL. `npm run check` rejects them. It must stay playable on a phone (touch) and on a PC (keyboard + mouse).
 
 ## Play-test before you finish your turn
 
@@ -26,6 +26,7 @@ If you can't play-test (no browser, no network for the CDN, a sandbox without We
 - A pterosaur dive must always be telegraphed by its ring, aim line and warning banner. Only one pterosaur attacks at a time. The ring locks before impact so the player can run out of it. Jumping into it stomps it, and dashing into it smashes it.
 - Night must stay readable. A test checks screen brightness at night.
 - Overlays rely on `[hidden]{display:none!important}`. Any element with its own `display` needs that rule, so don't remove it.
+- Changes to `Caddyfile`, `Dockerfile` or `vendor/` must be checked against the built image, not only `scripts/serve.mjs`. The local server sends no CSP.
 - Touch buttons listen to touch, pointer and mouse events with a 120 ms de-dupe. One tap must equal one jump.
 
 ## Commands
@@ -36,4 +37,6 @@ npm run serve                                # http://127.0.0.1:4173/  (add ?tes
 npm run check                                # static checks
 npm test                                     # all play tests
 npm run test:desktop | npm run test:mobile   # one form factor
+docker build -t dune-rex . && docker run --rm -e PORT=8080 -p 8080:8080 dune-rex   # the production image
+BASE_URL=http://127.0.0.1:8080 npx playwright test -g "Start"   # play-test that image (catches CSP breakage)
 ```
