@@ -59,3 +59,40 @@ jobs:
           path: test-results/
           retention-days: 7
 
+  image:
+    name: Docker image (Railway build)
+    needs: static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the image Railway deploys
+        run: docker build -t dune-rex .
+      - name: Run it
+        run: |
+          docker run -d --name dune-rex -e PORT=8080 -p 8080:8080 dune-rex
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/health && break; sleep 1; done
+      - name: Check headers and files
+        run: |
+          curl -sfI http://127.0.0.1:8080/ | tee headers.txt
+          grep -qi '^content-security-policy:' headers.txt
+          grep -qi '^cache-control: no-cache' headers.txt
+          curl -sf -o /dev/null http://127.0.0.1:8080/vendor/three.min.js
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/package.json)" = 404
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Play-test the container (CSP must not block the game)
+        run: npx playwright test --project=desktop --project=mobile -g "Start|starts the game"
+        env:
+          CI: "true"
+          BASE_URL: http://127.0.0.1:8080
+      - name: Container logs
+        if: always()
+        run: docker logs dune-rex

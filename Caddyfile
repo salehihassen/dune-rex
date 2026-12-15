@@ -1,0 +1,49 @@
+# Serves the game on Railway. Railway terminates TLS and sets $PORT.
+{
+	admin off
+	persist_config off
+	auto_https off
+
+	log {
+		format json
+	}
+
+	servers {
+		trusted_proxies static private_ranges 100.0.0.0/8 # trust railway's proxy
+	}
+}
+
+:{$PORT:8080} {
+	log {
+		format json
+	}
+
+	respond /health 200
+
+	header {
+		# Everything loads from this domain: the game's inline script and styles, vendored Three.js and fonts.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		-Server
+	}
+
+	# The page must always be re-checked so a deploy reaches players right away.
+	@page path / /index.html
+	header @page Cache-Control "no-cache"
+
+	# Vendored files only change when their version changes; a day of caching is plenty.
+	@vendor path /vendor/*
+	header @vendor Cache-Control "public, max-age=86400"
+
+	root * /srv
+
+	encode {
+		gzip
+		zstd
+	}
+
+	try_files {path} {path}/index.html
+	file_server
+}
