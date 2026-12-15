@@ -1,0 +1,1109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#e9c48a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="description" content="Dune Rex: roam a 3D desert as a pixel T-rex, collect golden eggs and fight off pterosaurs.">
+<title>Dune Rex</title>
+<style>
+/* Self-hosted fonts (SIL OFL, licenses in vendor/fonts/). Latin subset only. */
+@font-face{font-family:'Silkscreen';font-style:normal;font-weight:400;font-display:swap;src:url(vendor/fonts/silkscreen-400.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'Silkscreen';font-style:normal;font-weight:700;font-display:swap;src:url(vendor/fonts/silkscreen-700.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'Rubik';font-style:normal;font-weight:400 700;font-display:swap;src:url(vendor/fonts/rubik-variable.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+/* Layout: full-bleed 3D canvas, HUD pinned to safe-area corners, thumb controls bottom corners. Single committed desert look. */
+:root{
+  --sand:#f4e2bd; --sand-deep:#e2bf83; --ink:#2a1c12; --rex:#d8622f; --rex-dark:#9c3e17;
+  --glow:#ffcf3f; --sage:#5d8a4a; --hud-bg:rgba(42,28,18,.55); --hud-fg:#fff6e4;
+  --f-pixel:"Silkscreen","Courier New",monospace; --f-body:"Rubik",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:#e9c48a;color:var(--ink);
+  touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;font-family:var(--f-body)}
+canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+#touch{position:fixed;inset:0;z-index:1}
+.hud{position:fixed;z-index:2;pointer-events:none;font-family:var(--f-pixel);color:var(--hud-fg)}
+#tl{top:calc(10px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:6px}
+.pill{background:var(--hud-bg);border-radius:10px;padding:6px 10px;display:flex;align-items:center;gap:8px;font-size:14px;line-height:1;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);font-variant-numeric:tabular-nums}
+#hearts{display:flex;gap:3px}
+#hearts svg{width:20px;height:20px}
+#hearts .empty path{fill:rgba(255,255,255,.18)}
+.egg-ico{width:13px;height:17px;background:var(--glow);border-radius:50% 50% 50% 50%/60% 60% 40% 40%;box-shadow:inset -3px -2px 0 rgba(0,0,0,.18)}
+.bone-ico{width:16px;height:6px;background:#fff6e4;border-radius:3px;position:relative}
+#tc{top:calc(10px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px}
+#compass{width:46px;height:46px;border-radius:50%;background:var(--hud-bg);display:grid;place-items:center;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+#arrow{width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:22px solid var(--glow);transform-origin:50% 60%;filter:drop-shadow(0 2px 0 rgba(0,0,0,.3))}
+#dist{font-size:11px;background:var(--hud-bg);padding:3px 7px;border-radius:6px;font-variant-numeric:tabular-nums}
+#tr{top:calc(10px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px));display:flex;gap:6px;align-items:flex-start;pointer-events:auto}
+.hbtn{font-family:var(--f-pixel);font-size:12px;color:var(--hud-fg);background:var(--hud-bg);border:0;border-radius:10px;padding:8px 10px;cursor:pointer;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.hbtn:focus-visible,.btn:focus-visible,.act:focus-visible{outline:3px solid var(--glow);outline-offset:2px}
+#toast{top:30%;left:50%;transform:translate(-50%,-50%);font-size:18px;text-align:center;padding:10px 16px;border-radius:12px;background:var(--hud-bg);opacity:0;transition:opacity .25s;max-width:80vw;line-height:1.4}
+#toast.show{opacity:1}
+#warn{top:calc(96px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:rgba(150,24,12,.82);padding:8px 12px 8px 10px;border-radius:12px;font-size:12px;line-height:1.45;max-width:min(92vw,360px)}
+#warnArrow{flex:none;width:30px;height:30px;border-radius:50%;background:#fff6e4;position:relative}
+#warnArrow::after{content:"";position:absolute;left:50%;top:3px;margin-left:-7px;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:14px solid #c0301f}
+#warnText b{font-size:14px}
+#keys{bottom:calc(12px + env(safe-area-inset-bottom,0px));left:calc(12px + env(safe-area-inset-left,0px));font-size:11px;opacity:.85}
+/* Touch controls */
+.act::before{content:"";position:absolute;inset:-14px;border-radius:50%}
+#controls{position:fixed;z-index:3;right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(44px + env(safe-area-inset-bottom,0px));width:190px;height:170px;pointer-events:none}
+.act{position:absolute;border-radius:50%;border:0;font-family:var(--f-pixel);color:#fff;pointer-events:auto;touch-action:none;
+  box-shadow:0 6px 0 rgba(0,0,0,.28);display:grid;place-items:center;cursor:pointer}
+.act:active,.act.down{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.28)}
+#bJump{right:0;bottom:0;width:96px;height:96px;background:var(--rex);font-size:15px}
+#bDash{right:104px;bottom:14px;width:70px;height:70px;background:#3e6f86;font-size:12px}
+#bDash.cool{opacity:.45}
+#stick{position:fixed;z-index:3;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:rgba(42,28,18,.25);border:2px solid rgba(255,246,228,.5);pointer-events:none}
+#knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,246,228,.85);box-shadow:0 3px 0 rgba(0,0,0,.25)}
+#stickHint{position:fixed;z-index:2;left:calc(24px + env(safe-area-inset-left,0px));bottom:calc(40px + env(safe-area-inset-bottom,0px));font-family:var(--f-pixel);font-size:11px;color:var(--hud-fg);background:var(--hud-bg);padding:8px 10px;border-radius:10px;pointer-events:none;line-height:1.5}
+/* Overlays */
+.ov{position:fixed;inset:0;z-index:5;display:grid;place-items:center;overflow-y:auto;
+  padding:calc(16px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  background:linear-gradient(180deg,rgba(42,28,18,.05),rgba(42,28,18,.45));touch-action:pan-y}
+.card{background:var(--sand);border-radius:18px;padding:22px 22px 20px;max-width:420px;width:100%;box-shadow:0 10px 0 var(--sand-deep),0 24px 50px rgba(42,28,18,.35);display:flex;flex-direction:column;gap:14px}
+.title{font-family:var(--f-pixel);font-weight:700;font-size:clamp(40px,12vw,58px);line-height:.9;margin:0;color:var(--rex);text-shadow:4px 4px 0 var(--ink);letter-spacing:1px;text-wrap:balance}
+.tag{margin:0;font-size:15px;line-height:1.45;color:#5b4433}
+.how{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;font-size:14px;line-height:1.35}
+.how dt{font-family:var(--f-pixel);font-size:11px;letter-spacing:.5px;background:var(--ink);color:var(--sand);padding:4px 6px;border-radius:5px;align-self:start;white-space:nowrap}
+.how dd{margin:0}
+.goal{font-size:14px;line-height:1.45;margin:0;padding:10px 12px;background:#fbefd6;border-radius:10px}
+.btn{font-family:var(--f-pixel);font-size:18px;border:0;border-radius:12px;padding:14px 18px;background:var(--rex);color:#fff;box-shadow:0 6px 0 var(--rex-dark);cursor:pointer}
+.btn:active{transform:translateY(4px);box-shadow:0 2px 0 var(--rex-dark)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-variant-numeric:tabular-nums}
+.stats div{background:#fbefd6;border-radius:10px;padding:8px;text-align:center}
+.stats b{display:block;font-family:var(--f-pixel);font-size:20px}
+.stats span{font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:#7a5f49}
+h2.ovh{font-family:var(--f-pixel);font-size:30px;margin:0;color:var(--rex);text-shadow:3px 3px 0 var(--ink);text-wrap:balance}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+<div id="touch"></div>
+
+<div class="hud" id="tl">
+  <div class="pill"><div id="hearts"></div></div>
+  <div class="pill"><span class="egg-ico"></span><span id="eggs">0/15</span></div>
+  <div class="pill"><span class="bone-ico"></span><span id="score">0</span></div>
+</div>
+<div class="hud" id="tc">
+  <div id="compass"><div id="arrow"></div></div>
+  <div id="dist">EGG --m</div>
+</div>
+<div class="hud" id="tr">
+  <button class="hbtn" id="clock" tabindex="-1" aria-label="Time of day">DAY</button>
+  <button class="hbtn" id="mute" aria-label="Toggle sound">SOUND ON</button>
+</div>
+<div class="hud" id="toast"></div>
+<div class="hud" id="warn" hidden><div id="warnArrow"></div><div id="warnText"></div></div>
+<div class="hud" id="keys" hidden>WASD MOVE · SPACE JUMP ×2 · SHIFT DASH · DRAG TO LOOK</div>
+<div id="stickHint" hidden>DRAG HERE<br>TO MOVE</div>
+<div id="stick" hidden><div id="knob"></div></div>
+<div id="controls" hidden>
+  <button class="act" id="bDash" aria-label="Dash">DASH</button>
+  <button class="act" id="bJump" aria-label="Jump">JUMP</button>
+</div>
+
+<div class="ov" id="ovStart">
+  <div class="card">
+    <h1 class="title">DUNE<br>REX</h1>
+    <p class="tag">The signal is gone and the whole desert is yours. Roam the dunes, climb the rocks, and bring every golden egg home before the pterosaurs get you.</p>
+    <dl class="how" id="howTouch">
+      <dt>LEFT THUMB</dt><dd>Drag anywhere on the left side to run</dd>
+      <dt>RIGHT THUMB</dt><dd>Drag the right side to look around</dd>
+      <dt>JUMP</dt><dd>Tap again in the air for a double jump</dd>
+      <dt>DASH</dt><dd>Burst forward. Dash into a pterosaur to smash it</dd>
+    </dl>
+    <dl class="how" id="howKeys" hidden>
+      <dt>WASD / ARROWS</dt><dd>Run</dd>
+      <dt>MOUSE DRAG</dt><dd>Look around. Scroll to zoom</dd>
+      <dt>SPACE</dt><dd>Jump. Press again in the air for a double jump</dd>
+      <dt>SHIFT / E</dt><dd>Dash. Dash into a pterosaur to smash it</dd>
+    </dl>
+    <p class="goal">Follow the compass to <b>15 golden eggs</b>. Jump the cacti and rest in the oasis to heal. When a <b>red ring</b> appears under you, a pterosaur is about to dive. Run out of the ring, or jump into the pterosaur to stomp it. Every third knockout gives back a heart.</p>
+    <button class="btn" id="startBtn">START ROAMING</button>
+  </div>
+</div>
+
+<div class="ov" id="ovEnd" hidden>
+  <div class="card">
+    <h2 class="ovh" id="endTitle">ALL EGGS HOME</h2>
+    <p class="tag" id="endText"></p>
+    <div class="stats">
+      <div><b id="sEggs">0</b><span>Eggs</span></div>
+      <div><b id="sScore">0</b><span>Score</span></div>
+      <div><b id="sTime">0:00</b><span>Time</span></div>
+    </div>
+    <button class="btn" id="againBtn">ROAM AGAIN</button>
+  </div>
+</div>
+
+<!-- Three.js r128, vendored from cdnjs (sha512 checked against cdnjs SRI). -->
+<script src="vendor/three.min.js"></script>
+<script>
+(() => {
+"use strict";
+const $ = id => document.getElementById(id);
+// Primary pointer decides the UI: phones/tablets get thumb controls, PCs (including touchscreen laptops) get keyboard + mouse.
+const isTouch = matchMedia("(pointer: coarse)").matches;
+if (!isTouch){ $("howTouch").hidden = true; $("howKeys").hidden = false; }
+
+// ---------- RNG / helpers ----------
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let rand = mulberry32(20261213);
+const rr=(a,b)=>a+(b-a)*rand();
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
+const lerp=(a,b,t)=>a+(b-a)*t;
+function angLerp(a,b,t){let d=((b-a+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;return a+d*t}
+
+// ---------- World constants ----------
+const W = 200;                      // playable radius
+const OASIS = {x:70, z:-55, r:15};
+const WATER_Y = -0.95;
+const EGG_COUNT = 15;
+
+function terrainH(x,z){
+  let h = 2.6*Math.sin(x*0.031)*Math.cos(z*0.027) + 1.3*Math.sin(x*0.083+z*0.051)
+        + 0.6*Math.sin(z*0.13-x*0.071) + 0.22*Math.sin(x*0.31+z*0.27);
+  const d = Math.hypot(x-OASIS.x, z-OASIS.z);
+  if (d < OASIS.r*1.9){ const k = smooth(1-d/(OASIS.r*1.9)); h = h*(1-k) + (-1.7)*k; }
+  const d0 = Math.hypot(x,z);
+  if (d0 < 12){ const k = smooth(1-d0/12); h = h*(1-k) + 0.4*k; }
+  return h;
+}
+
+// ---------- Renderer / scene ----------
+const canvas = $("game");
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:"high-performance"});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, isTouch?1.5:2));
+const scene = new THREE.Scene();
+const skyCol = new THREE.Color(0x9fd8ea);
+scene.background = skyCol;
+scene.fog = new THREE.Fog(skyCol, 55, 230);
+const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 900);
+
+const hemi = new THREE.HemisphereLight(0xfff4dc, 0xc9925a, 0.75);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff0d0, 0.9);
+scene.add(sun);
+const lamp = new THREE.PointLight(0xffd9a0, 0, 32, 1.4); scene.add(lamp);
+
+function resize(){
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w,h,false);
+  camera.aspect = w/h; camera.fov = w<h ? 72 : 60;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener("resize", resize); resize();
+
+const stdMat = (c,extra={}) => new THREE.MeshStandardMaterial(Object.assign({color:c, roughness:.92, metalness:0, flatShading:true}, extra));
+
+// ---------- Terrain ----------
+{
+  const size = 540, seg = isTouch ? 130 : 170;
+  const g = new THREE.PlaneGeometry(size,size,seg,seg);
+  g.rotateX(-Math.PI/2);
+  const pos = g.attributes.position, cols = new Float32Array(pos.count*3);
+  const cA = new THREE.Color(0xf0cf95), cB = new THREE.Color(0xd9a764), cG = new THREE.Color(0x8fa65a), cW = new THREE.Color(0xc79a5c), tmp = new THREE.Color();
+  for (let i=0;i<pos.count;i++){
+    const x=pos.getX(i), z=pos.getZ(i), h=terrainH(x,z);
+    pos.setY(i,h);
+    const n = 0.5+0.5*Math.sin(x*0.9+z*1.3)*Math.cos(z*0.7-x*0.4);
+    tmp.copy(cA).lerp(cB, clamp(0.55-h*0.14+n*0.18,0,1));
+    const d = Math.hypot(x-OASIS.x,z-OASIS.z);
+    if (d < OASIS.r*1.7) tmp.lerp(d<OASIS.r+1.5?cW:cG, smooth(1-(d-OASIS.r)/(OASIS.r*0.7))*0.9);
+    cols[i*3]=tmp.r; cols[i*3+1]=tmp.g; cols[i*3+2]=tmp.b;
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(cols,3));
+  g.computeVertexNormals();
+  scene.add(new THREE.Mesh(g, stdMat(0xffffff,{vertexColors:true})));
+}
+
+// Water + palms
+{
+  const water = new THREE.Mesh(new THREE.CircleGeometry(OASIS.r+2.5, 40), new THREE.MeshStandardMaterial({color:0x3fb3b8, roughness:.25, metalness:.1, transparent:true, opacity:.86}));
+  water.rotation.x = -Math.PI/2; water.position.set(OASIS.x, WATER_Y, OASIS.z);
+  scene.add(water);
+  const trunkM = stdMat(0x8b5a33), leafM = stdMat(0x4f8a3c);
+  for (let i=0;i<7;i++){
+    const a = i/7*Math.PI*2 + 0.3, rad = OASIS.r + 3 + (i%2)*2.5;
+    const x = OASIS.x+Math.cos(a)*rad, z = OASIS.z+Math.sin(a)*rad;
+    const palm = new THREE.Group();
+    const lean = new THREE.Group(); lean.rotation.z = 0.18; lean.rotation.y = -a; palm.add(lean);
+    for (let s=0;s<5;s++){ const b = new THREE.Mesh(new THREE.BoxGeometry(0.55-s*0.05,1.3,0.55-s*0.05), trunkM); b.position.set(s*0.12,0.65+s*1.25,0); b.rotation.z=-0.04*s; lean.add(b); }
+    for (let l=0;l<6;l++){ const leaf = new THREE.Mesh(new THREE.BoxGeometry(3.2,0.12,0.8), leafM); const p = new THREE.Group(); p.position.set(0.6,6.6,0); p.rotation.y = l/6*Math.PI*2; leaf.position.x=1.5; leaf.rotation.z=-0.35; p.add(leaf); lean.add(p); }
+    palm.position.set(x, terrainH(x,z)-0.2, z);
+    scene.add(palm);
+  }
+}
+
+// ---------- Solids: mesas and rocks ----------
+const solids = [];   // {x,z,r,top}
+const occupied = [{x:0,z:0,r:12},{x:OASIS.x,z:OASIS.z,r:OASIS.r+6}];
+function freeSpot(minR,maxR,pad){
+  for (let t=0;t<200;t++){
+    const a=rr(0,Math.PI*2), d=rr(minR,maxR), x=Math.cos(a)*d, z=Math.sin(a)*d;
+    if (occupied.every(o=>Math.hypot(x-o.x,z-o.z) > o.r+pad)) return {x,z};
+  }
+  return null;
+}
+{
+  const bands = [0xc0673c,0xe0a46a,0xa9502c,0xd88a52];
+  for (let i=0;i<9;i++){
+    const p = freeSpot(55,185,14); if(!p) continue;
+    const r = rr(7,12), h = rr(9,17), base = terrainH(p.x,p.z)-2;
+    const grp = new THREE.Group();
+    const nb = 4; let y=0;
+    for (let b=0;b<nb;b++){
+      const bh = (h+2)/nb, r1 = r*(1-0.06*(b+1)), r0 = r*(1-0.06*b);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r1,r0,bh,7), stdMat(bands[(b+i)%bands.length]));
+      m.position.y = y+bh/2; m.rotation.y = b*0.4; y+=bh; grp.add(m);
+    }
+    grp.position.set(p.x,base,p.z); scene.add(grp);
+    solids.push({x:p.x,z:p.z,r:r*0.95,top:base+h+2});
+    occupied.push({x:p.x,z:p.z,r:r});
+  }
+  const rockGeo = new THREE.DodecahedronGeometry(1,0);
+  const rockM = [stdMat(0xb98559), stdMat(0xa06b45), stdMat(0xcc9a6a)];
+  for (let i=0;i<36;i++){
+    const p = freeSpot(16,190,5); if(!p) continue;
+    const r = rr(1.6,3.3), h = rr(1.6,4.4), g0 = terrainH(p.x,p.z);
+    const m = new THREE.Mesh(rockGeo, rockM[i%3]);
+    m.scale.set(r*1.05, h*0.62, r*1.05); m.position.set(p.x, g0+h*0.42, p.z); m.rotation.y = rr(0,6);
+    scene.add(m);
+    solids.push({x:p.x,z:p.z,r:r*0.85,top:g0+h*0.95, rock:true, h, g0, mesh:m});
+    occupied.push({x:p.x,z:p.z,r:r});
+  }
+}
+
+// ---------- Cacti (instanced boxes) ----------
+const cacti = [];
+{
+  const parts = [];
+  for (let i=0;i<170;i++){
+    const p = freeSpot(13,195,2.2); if(!p) continue;
+    const h = rr(2.2,4.4), w = rr(0.7,0.95), base = terrainH(p.x,p.z)-0.2, rot = rr(0,Math.PI);
+    const shade = rr(0,1);
+    parts.push({x:p.x,y:base+h/2,z:p.z,sx:w,sy:h,sz:w,rot,shade});
+    const arms = Math.floor(rr(0,3));
+    for (let a=0;a<arms;a++){
+      const side = a===0?1:-1, ay = base + h*rr(0.35,0.6), alen = rr(0.7,1.1), up = rr(0.8,1.5);
+      const dx = Math.cos(rot)*side, dz = -Math.sin(rot)*side;
+      const off = w/2 + alen/2;
+      parts.push({x:p.x+dx*off,y:ay,z:p.z+dz*off,sx:alen,sy:w*0.6,sz:w*0.6,rot,shade});
+      const off2 = w/2 + alen - w*0.3;
+      parts.push({x:p.x+dx*off2,y:ay+up/2,z:p.z+dz*off2,sx:w*0.6,sy:up,sz:w*0.6,rot,shade});
+    }
+    cacti.push({x:p.x,z:p.z,r:w*0.5+ (arms?0.5:0),base,top:base+h});
+    occupied.push({x:p.x,z:p.z,r:1.4});
+  }
+  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1), stdMat(0xffffff), parts.length);
+  const o = new THREE.Object3D(), c = new THREE.Color(), c1=new THREE.Color(0x3f7d3a), c2=new THREE.Color(0x6a9a3f);
+  parts.forEach((p,i)=>{ o.position.set(p.x,p.y,p.z); o.rotation.set(0,p.rot,0); o.scale.set(p.sx,p.sy,p.sz); o.updateMatrix(); im.setMatrixAt(i,o.matrix); c.copy(c1).lerp(c2,p.shade); im.setColorAt(i,c); });
+  im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  scene.add(im);
+}
+
+// ---------- Bones (collectible) ----------
+const bones = [];
+const BONE_N = 80;
+let boneMesh;
+{
+  const pts = [[0.0,-0.75],[0.22,-0.72],[0.26,-0.58],[0.12,-0.5],[0.08,-0.3],[0.08,0.3],[0.12,0.5],[0.26,0.58],[0.22,0.72],[0.0,0.75]].map(p=>new THREE.Vector2(p[0],p[1]));
+  const g = new THREE.LatheGeometry(pts, 6); g.rotateZ(Math.PI/2);
+  boneMesh = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({color:0xfff6e4, emissive:0x403020, roughness:.6, flatShading:true}), BONE_N);
+  for (let i=0;i<BONE_N;i++){
+    const p = freeSpot(8,192,1.5) || {x:rr(-150,150),z:rr(-150,150)};
+    bones.push({x:p.x,z:p.z,y:terrainH(p.x,p.z)+0.7,got:false,ph:rr(0,6)});
+  }
+  scene.add(boneMesh);
+}
+const _o = new THREE.Object3D();
+function updateBones(t){
+  for (let i=0;i<BONE_N;i++){
+    const b = bones[i];
+    if (b.got){ _o.scale.set(0,0,0); }
+    else { _o.scale.set(1,1,1); _o.position.set(b.x, b.y+Math.sin(t*2+b.ph)*0.15, b.z); _o.rotation.set(0.3, t*1.5+b.ph, 0); }
+    _o.updateMatrix(); boneMesh.setMatrixAt(i,_o.matrix);
+  }
+  boneMesh.instanceMatrix.needsUpdate = true;
+}
+
+// ---------- Eggs ----------
+const eggs = [];
+{
+  const eggGeo = new THREE.SphereGeometry(0.75, 14, 10); eggGeo.scale(1,1.3,1);
+  const spotGeo = new THREE.SphereGeometry(0.2, 6, 4);
+  const eggMat = new THREE.MeshStandardMaterial({color:0xffcf3f, emissive:0x8a5a00, roughness:.35, metalness:.3});
+  const spotMat = new THREE.MeshStandardMaterial({color:0xd8622f, roughness:.5});
+  const beamGeo = new THREE.CylinderGeometry(0.5,0.9,60,8,1,true);
+  const beamMat = new THREE.MeshBasicMaterial({color:0xffe08a, transparent:true, opacity:.28, depthWrite:false, blending:THREE.AdditiveBlending, fog:false, side:THREE.DoubleSide});
+  const spots = [];
+  // a few on top of tall rocks (double-jump challenges)
+  // Double jump peaks about 5 units up; keep egg perches at most 3.2 above the lowest ground around them.
+  const PERCH_MAX = 3.2;
+  const lowAround = s=>{ let m=Infinity; for(let i=0;i<12;i++){ const a=i/12*Math.PI*2; m=Math.min(m,terrainH(s.x+Math.cos(a)*(s.r+1.5),s.z+Math.sin(a)*(s.r+1.5))); } return m; };
+  const perches = solids.filter(s=>s.rock && s.h>2.6).slice(0,4);
+  perches.forEach(s=>{
+    const low = lowAround(s);
+    if (s.top-low > PERCH_MAX){
+      s.top = low+PERCH_MAX; s.h = (s.top-s.g0)/0.95;
+      s.mesh.scale.y = s.h*0.62; s.mesh.position.y = s.g0+s.h*0.42;
+    }
+    spots.push({x:s.x,z:s.z,y:s.top+1.1});
+  });
+  // one on the oasis bank
+  spots.push({x:OASIS.x+OASIS.r-1, z:OASIS.z+2, y:null});
+  for (let i=spots.length;i<EGG_COUNT;i++){
+    let p=null;
+    for (let t=0;t<60 && !p;t++){
+      const a = (i/EGG_COUNT)*Math.PI*2 + rr(-0.3,0.3), d = rr(35,188);
+      const x=Math.cos(a)*d, z=Math.sin(a)*d;
+      if (occupied.every(o=>Math.hypot(x-o.x,z-o.z)>o.r+2)) p={x,z,y:null};
+    }
+    spots.push(p || {x:rr(-120,120),z:rr(-120,120),y:null});
+  }
+  spots.forEach(s=>{
+    const y = s.y ?? terrainH(s.x,s.z)+1.3;
+    const grp = new THREE.Group();
+    const egg = new THREE.Mesh(eggGeo, eggMat); grp.add(egg);
+    for (let k=0;k<5;k++){ const sp = new THREE.Mesh(spotGeo, spotMat); const a=k*1.3, e=(k%3-1)*0.5; sp.position.set(Math.cos(a)*0.66*Math.cos(e), Math.sin(e)*0.9, Math.sin(a)*0.66*Math.cos(e)); sp.scale.set(1,1,0.5); sp.lookAt(0,sp.position.y,0); egg.add(sp); }
+    const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.y = 30; grp.add(beam);
+    grp.position.set(s.x,y,s.z); scene.add(grp);
+    eggs.push({x:s.x,y,z:s.z,grp,egg,got:false});
+  });
+}
+
+// ---------- Sky: sun, stars, clouds ----------
+const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(14,16,12), new THREE.MeshBasicMaterial({color:0xfff1c2, fog:false}));
+scene.add(sunDisc);
+const moonDisc = new THREE.Mesh(new THREE.SphereGeometry(9,16,12), new THREE.MeshBasicMaterial({color:0xe8ecff, fog:false}));
+scene.add(moonDisc);
+const stars = (()=>{
+  const n=700, a=new Float32Array(n*3);
+  for(let i=0;i<n;i++){const u=rr(0,1)*Math.PI*2, v=Math.acos(rr(0.05,1)); a[i*3]=Math.sin(v)*Math.cos(u)*500; a[i*3+1]=Math.cos(v)*500; a[i*3+2]=Math.sin(v)*Math.sin(u)*500;}
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.BufferAttribute(a,3));
+  const m=new THREE.PointsMaterial({color:0xffffff,size:2.2,sizeAttenuation:false,transparent:true,opacity:0,fog:false,depthWrite:false});
+  const p=new THREE.Points(g,m); scene.add(p); return p;
+})();
+const clouds = [];
+{
+  const cm = new THREE.MeshStandardMaterial({color:0xffffff, roughness:1, flatShading:true, transparent:true, opacity:.92});
+  for (let i=0;i<14;i++){
+    const g = new THREE.Group();
+    const n = 3+Math.floor(rr(0,3));
+    for (let k=0;k<n;k++){ const b = new THREE.Mesh(new THREE.BoxGeometry(rr(6,12),rr(2.5,4),rr(5,9)), cm); b.position.set(k*5-n*2.5, rr(-1,1), rr(-2,2)); g.add(b); }
+    g.position.set(rr(-250,250), rr(45,70), rr(-250,250));
+    scene.add(g); clouds.push(g);
+  }
+}
+
+// ---------- Dino (player) ----------
+const P = {x:0,y:0.4,z:0,vx:0,vy:0,vz:0,heading:0,onGround:true,jumps:0,coyote:0,dashT:0,dashCD:0,inv:0,hearts:3,maxHearts:3,flip:0,phase:0,healT:0};
+const rex = new THREE.Group(), rig = new THREE.Group(); rex.add(rig); scene.add(rex);
+const legs = [], tailSegs = [];
+let headG, jaw;
+{
+  const skin = stdMat(0xd8622f), belly = stdMat(0xf6dcae), dark = stdMat(0x6d2a12), white = stdMat(0xffffff), black = stdMat(0x1a1210);
+  const box = (w,h,d,m,x,y,z,parent=rig)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); b.position.set(x,y,z); parent.add(b); return b;};
+  box(1.15,1.05,1.7,skin,0,1.45,0);
+  box(0.95,0.6,1.3,belly,0,1.12,0.12);
+  for (let i=0;i<3;i++) box(1.18,0.12,0.22,dark,0,1.78,-0.5+i*0.45);
+  for (let i=0;i<4;i++){ const s = new THREE.Mesh(new THREE.ConeGeometry(0.16,0.35,4), dark); s.position.set(0,2.08,-0.6+i*0.4); rig.add(s); }
+  headG = new THREE.Group(); headG.position.set(0,2.0,0.75); rig.add(headG);
+  box(0.65,0.7,0.6,skin,0,-0.05,0.0,headG);
+  box(0.95,0.8,1.25,skin,0,0.42,0.55,headG);
+  jaw = new THREE.Group(); jaw.position.set(0,0.05,0.1); headG.add(jaw);
+  box(0.82,0.24,1.05,belly,0,-0.06,0.55,jaw);
+  for (const sx of [-1,1]){ box(0.08,0.26,0.26,white,sx*0.48,0.58,0.7,headG); box(0.06,0.14,0.13,black,sx*0.52,0.58,0.76,headG); box(0.2,0.08,0.3,dark,sx*0.38,0.86,0.66,headG); }
+  box(0.12,0.08,0.08,black,0.2,0.62,1.17,headG); box(0.12,0.08,0.08,black,-0.2,0.62,1.17,headG);
+  for (const sx of [-1,1]){ const arm=box(0.18,0.42,0.18,skin,sx*0.55,1.45,0.75); arm.rotation.x=-0.7; }
+  for (const sx of [-1,1]){
+    const hip = new THREE.Group(); hip.position.set(sx*0.38,1.15,-0.15); rig.add(hip);
+    box(0.48,0.72,0.66,skin,0,-0.28,0,hip);
+    box(0.34,0.5,0.34,skin,0,-0.78,-0.05,hip);
+    box(0.46,0.16,0.75,dark,0,-1.07,0.14,hip);
+    legs.push(hip);
+  }
+  let parent = rig, z0 = -0.8, dims=[[0.85,0.75,1.0],[0.58,0.52,0.95],[0.34,0.32,0.85]];
+  let anchor = new THREE.Group(); anchor.position.set(0,1.55,z0); rig.add(anchor);
+  dims.forEach((d,i)=>{ box(d[0],d[1],d[2],i===1?dark:skin,0,0,-d[2]/2,anchor); tailSegs.push(anchor); if(i<2){ const n=new THREE.Group(); n.position.set(0,-0.02,-d[2]*0.95); anchor.add(n); anchor=n; } });
+}
+const blob = (r)=>{const m=new THREE.Mesh(new THREE.CircleGeometry(r,20), new THREE.MeshBasicMaterial({color:0x2a1c12,transparent:true,opacity:.28,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2})); m.rotation.x=-Math.PI/2; scene.add(m); return m;};
+const rexShadow = blob(1.25);
+
+// ---------- Pterosaurs ----------
+const pteros = [];
+{
+  const hideBase = stdMat(0x4b3f63), wingBase = stdMat(0x6f5d8c,{side:THREE.DoubleSide}), beakM = stdMat(0xe3b049), crestM = stdMat(0xc0473a);
+  const eyeM = new THREE.MeshBasicMaterial({color:0xfff1a0});
+  for (let i=0;i<7;i++){
+    const hide = hideBase.clone(), wingM = wingBase.clone();
+    const g = new THREE.Group();
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.6,0.5,1.7), hide); g.add(b);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.45,0.45,0.7), hide); head.position.set(0,0.2,1.05); g.add(head);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.18,1.2,4), beakM); beak.rotation.x=Math.PI/2; beak.position.set(0,0.12,1.95); g.add(beak);
+    const crest = new THREE.Mesh(new THREE.BoxGeometry(0.1,0.35,0.9), crestM); crest.position.set(0,0.5,0.6); crest.rotation.x=-0.4; g.add(crest);
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.5,0.1,0.1), eyeM); eye.position.set(0,0.3,1.2); g.add(eye);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.15,0.15,1.2), hide); tail.position.set(0,0,-1.3); g.add(tail);
+    const wings = [];
+    for (const sx of [-1,1]){
+      const piv = new THREE.Group(); piv.position.set(sx*0.3,0.1,0.2); g.add(piv);
+      const w1 = new THREE.Mesh(new THREE.BoxGeometry(1.8,0.07,1.2), wingM); w1.position.x = sx*0.9; piv.add(w1);
+      const p2 = new THREE.Group(); p2.position.x = sx*1.8; piv.add(p2);
+      const w2 = new THREE.Mesh(new THREE.BoxGeometry(1.6,0.06,0.8), wingM); w2.position.set(sx*0.8,0,-0.15); p2.add(w2);
+      wings.push({piv,p2,sx});
+    }
+    g.scale.setScalar(1.5);
+    scene.add(g);
+    // Danger zone: outer ring + inner disc that fills up as the dive lands.
+    const marker = new THREE.Mesh(new THREE.RingGeometry(2.0,2.5,32), new THREE.MeshBasicMaterial({color:0xff3b2f,transparent:true,opacity:.9,depthWrite:false,side:THREE.DoubleSide,fog:false}));
+    marker.rotation.x = -Math.PI/2; marker.visible=false; marker.renderOrder=2; scene.add(marker);
+    const fill = new THREE.Mesh(new THREE.CircleGeometry(2.0,32), new THREE.MeshBasicMaterial({color:0xff3b2f,transparent:true,opacity:.35,depthWrite:false,side:THREE.DoubleSide,fog:false}));
+    fill.position.z = 0.01; marker.add(fill);
+    // Aim line from the pterosaur down to the danger zone.
+    const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6),3));
+    const line = new THREE.Line(lg, new THREE.LineBasicMaterial({color:0xff5a3a,transparent:true,opacity:.8,fog:false}));
+    line.visible=false; line.frustumCulled=false; scene.add(line);
+    const sh = blob(1.5);
+    const a = rr(0,Math.PI*2);
+    pteros.push({idx:i,g,wings,marker,fill,line,sh,mats:[hide,wingM],state:"circle",t:0,ang:a,R:rr(16,26),alt:rr(12,18),spd:rr(9,13),cx:Math.cos(a)*60,cz:Math.sin(a)*60,cd:rr(2,6),
+      wu:1.5,d0:1,prog:0,locked:false,pos:new THREE.Vector3(Math.cos(a)*80,40,Math.sin(a)*80), prev:new THREE.Vector3(), tgt:new THREE.Vector3(), vel:new THREE.Vector3(), flapT:rr(0,6)});
+  }
+}
+// One pterosaur attacks at a time, with a breather in between.
+let attacker = null, attackCD = 14, attacksSeen = 0, knockouts = 0;
+const STOMP_R = 3.2, HIT_R = 1.7;
+
+// ---------- Tumbleweeds ----------
+const weeds = [];
+{
+  const m = new THREE.MeshStandardMaterial({color:0xa77a45, wireframe:true});
+  const core = stdMat(0x8a6236);
+  for (let i=0;i<12;i++){
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.9,1), m));
+    g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.45,0), core));
+    scene.add(g);
+    weeds.push({g,x:rr(-W,W),z:rr(-W,W),kx:0,kz:0,ky:0,kvy:0,ph:rr(0,6),cd:0});
+  }
+}
+
+// ---------- Particles ----------
+const parts = [];
+{
+  const geo = new THREE.BoxGeometry(0.28,0.28,0.28);
+  for (let i=0;i<48;i++){
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color:0xe9c48a,transparent:true,opacity:0,depthWrite:false}));
+    m.visible=false; scene.add(m);
+    parts.push({m,life:0,max:1,vx:0,vy:0,vz:0,g:0});
+  }
+}
+let partIdx = 0;
+function emit(x,y,z,n,color,spread,up,life,grav=-6){
+  for (let i=0;i<n;i++){
+    const p = parts[partIdx++%parts.length];
+    p.m.material.color.set(color); p.m.position.set(x+rr(-0.3,0.3),y,z+rr(-0.3,0.3));
+    p.vx=rr(-spread,spread); p.vz=rr(-spread,spread); p.vy=rr(up*0.4,up); p.life=p.max=life*rr(0.7,1.2); p.g=grav; p.m.visible=true;
+    p.m.scale.setScalar(rr(0.6,1.3));
+  }
+}
+function updateParts(dt){
+  for (const p of parts){
+    if (p.life<=0) continue;
+    p.life-=dt; p.vy+=p.g*dt;
+    p.m.position.x+=p.vx*dt; p.m.position.y+=p.vy*dt; p.m.position.z+=p.vz*dt;
+    p.m.material.opacity = clamp(p.life/p.max,0,1)*0.85;
+    p.m.rotation.x+=dt*3; p.m.rotation.y+=dt*2;
+    if (p.life<=0) p.m.visible=false;
+  }
+}
+
+// ---------- Audio ----------
+let actx=null, muted=false;
+function initAudio(){ try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==="suspended") actx.resume(); }catch(e){} }
+function tone(f1,f2,dur,type="square",vol=0.08,delay=0){
+  if(!actx||muted) return;
+  const t=actx.currentTime+delay, o=actx.createOscillator(), g=actx.createGain();
+  o.type=type; o.frequency.setValueAtTime(f1,t); o.frequency.exponentialRampToValueAtTime(Math.max(20,f2),t+dur);
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t+dur+0.02);
+}
+const sfx = {
+  jump:()=>tone(440,760,0.11,"square",0.06),
+  jump2:()=>tone(620,1180,0.14,"square",0.06),
+  bone:()=>tone(1300,1800,0.07,"triangle",0.07),
+  egg:()=>{[523,659,784,1046].forEach((f,i)=>tone(f,f*1.01,0.16,"square",0.06,i*0.08));},
+  hurt:()=>tone(260,70,0.32,"sawtooth",0.08),
+  screech:()=>tone(1500,520,0.4,"sawtooth",0.035),
+  bonk:()=>{tone(220,660,0.12,"square",0.08); tone(880,1320,0.1,"triangle",0.05,0.08);},
+  dash:()=>tone(160,60,0.2,"sawtooth",0.06),
+  heal:()=>tone(660,990,0.18,"sine",0.07),
+  kick:()=>tone(300,180,0.08,"triangle",0.06),
+};
+
+// ---------- Input ----------
+const keys = new Set();
+const input = {jx:0,jy:0,jump:false,dash:false};
+let camYaw = Math.PI, camPitch = 0.32, camDist = 11, lastLook = -10;
+const GAME_KEYS = new Set([" ","arrowup","arrowdown","arrowleft","arrowright"]);
+window.addEventListener("keydown",e=>{
+  const k=e.key.toLowerCase();
+  // Enter or Space on a start/end card starts the game.
+  if (!playing && (k==="enter"||k===" ")){ const ov = !$("ovStart").hidden ? "startBtn" : (!$("ovEnd").hidden ? "againBtn" : null); if (ov){ e.preventDefault(); if(!e.repeat) startGame(); return; } }
+  if (GAME_KEYS.has(k)) e.preventDefault();   // stops page scroll and stops Space from pressing a focused button
+  if (e.repeat) return;
+  keys.add(k);
+  if (k===" ") input.jump=true;
+  if (k==="shift"||k==="e") input.dash=true;
+});
+window.addEventListener("keyup",e=>{ const k=e.key.toLowerCase(); keys.delete(k); if (GAME_KEYS.has(k)) e.preventDefault(); });
+window.addEventListener("blur",()=>keys.clear());
+document.addEventListener("gesturestart",e=>e.preventDefault());
+
+const touchEl = $("touch"), stickEl = $("stick"), knobEl = $("knob");
+let stickId=null, stickX=0, stickY=0, lookId=null, lookX=0, lookY=0;
+touchEl.addEventListener("pointerdown",e=>{
+  initAudio();
+  const leftSide = e.clientX < window.innerWidth*0.5;
+  if (e.pointerType!=="mouse" && leftSide && stickId===null){
+    stickId=e.pointerId; stickX=e.clientX; stickY=e.clientY;
+    stickEl.style.left=stickX+"px"; stickEl.style.top=stickY+"px"; stickEl.hidden=false; knobEl.style.transform="";
+    $("stickHint").hidden = true;
+  } else if (lookId===null){ lookId=e.pointerId; lookX=e.clientX; lookY=e.clientY; }
+  touchEl.setPointerCapture(e.pointerId);
+});
+touchEl.addEventListener("pointermove",e=>{
+  if (e.pointerId===stickId){
+    let dx=e.clientX-stickX, dy=e.clientY-stickY; const d=Math.hypot(dx,dy), max=50;
+    if (d>max){ dx*=max/d; dy*=max/d; }
+    knobEl.style.transform=`translate(${dx}px,${dy}px)`;
+    input.jx=dx/max; input.jy=dy/max;
+  } else if (e.pointerId===lookId){
+    const dx=e.clientX-lookX, dy=e.clientY-lookY; lookX=e.clientX; lookY=e.clientY;
+    const s = e.pointerType==="mouse"?0.005:0.0075;
+    camYaw -= dx*s; camPitch = clamp(camPitch + dy*s*0.6, 0.05, 1.15); lastLook = clock;
+  }
+});
+function endPtr(e){
+  if (e.pointerId===stickId){ stickId=null; input.jx=0; input.jy=0; stickEl.hidden=true; }
+  if (e.pointerId===lookId) lookId=null;
+}
+touchEl.addEventListener("pointerup",endPtr); touchEl.addEventListener("pointercancel",endPtr);
+touchEl.addEventListener("contextmenu",e=>e.preventDefault());
+touchEl.addEventListener("wheel",e=>{ camDist=clamp(camDist+e.deltaY*0.01,6,20); },{passive:true});
+
+function bindBtn(el,fn){
+  // Listen to both touch and pointer events; some mobile browsers drop one of them for a second finger.
+  let lastFire = 0;
+  const press = e=>{
+    if (e.cancelable) e.preventDefault(); e.stopPropagation();
+    const now = performance.now(); if (now-lastFire < 120) return; lastFire = now;
+    initAudio(); el.classList.add("down"); fn();
+    try{ navigator.vibrate && navigator.vibrate(12); }catch(_){}
+  };
+  el.addEventListener("touchstart",press,{passive:false});
+  el.addEventListener("pointerdown",press);
+  el.addEventListener("mousedown",press);
+  const up=()=>el.classList.remove("down");
+  el.addEventListener("touchend",up); el.addEventListener("touchcancel",up);
+  el.addEventListener("pointerup",up); el.addEventListener("pointercancel",up); el.addEventListener("pointerleave",up);
+  el.addEventListener("contextmenu",e=>e.preventDefault());
+}
+bindBtn($("bJump"),()=>input.jump=true);
+bindBtn($("bDash"),()=>input.dash=true);
+$("mute").addEventListener("click",e=>{ muted=!muted; $("mute").textContent = muted?"SOUND OFF":"SOUND ON"; initAudio(); e.currentTarget.blur(); });
+
+// ---------- HUD ----------
+const heartSVG = '<svg viewBox="0 0 16 16"><path fill="#ff5a4a" d="M2 3h4v1h1v1h2V4h1V3h4v1h1v5h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3V9H2V8H1V4h1z"/></svg>';
+let hudCache = {};
+function setText(id,v){ if(hudCache[id]!==v){ hudCache[id]=v; $(id).textContent=v; } }
+function renderHearts(){
+  let h=""; for(let i=0;i<P.maxHearts;i++) h+=`<span class="${i<P.hearts?"":"empty"}">${heartSVG}</span>`;
+  $("hearts").innerHTML=h;
+}
+let toastTimer=0;
+function toast(msg,ms=1800){ const t=$("toast"); t.innerHTML=msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),ms); }
+
+// ---------- Game state ----------
+let clock = 0, playing = false, elapsed = 0, score = 0, eggsGot = 0, dayT = 0.32, wasNight = false, shake = 0, toldHeal=false;
+let bestTime = null;
+try { const b = localStorage.getItem("duneRexBest"); if (b) bestTime = +b; } catch(e){}
+
+function groundAt(x,z){
+  let g = terrainH(x,z);
+  for (const o of solids){ if (Math.abs(x-o.x)<o.r && Math.abs(z-o.z)<o.r && Math.hypot(x-o.x,z-o.z)<o.r) g=Math.max(g,o.top); }
+  return g;
+}
+function nightness(){ const e = Math.sin((dayT-0.25)*Math.PI*2); return 1-smooth((e+0.12)/0.35); }
+
+function hurt(fx,fz){
+  if (P.inv>0 || !playing) return;
+  P.hearts--; P.inv=1.6; renderHearts(); sfx.hurt(); shake=0.35;
+  const dx=P.x-fx, dz=P.z-fz, d=Math.hypot(dx,dz)||1;
+  P.vx=dx/d*13; P.vz=dz/d*13; P.vy=8; P.onGround=false; P.dashT=0;
+  emit(P.x,P.y+1.2,P.z,10,0xff5a4a,4,6,0.6);
+  if (P.hearts<=0){ endGame(false); return; }
+  if (!toldHeal){ toldHeal=true; toast("OUCH!<br><small>Rest in the oasis to heal</small>",2400); }
+  else toast("OUCH!",900);
+}
+function addScore(n){ score+=n; }
+
+function resetGame(){
+  rand = mulberry32(Date.now()&0xffff);
+  Object.assign(P,{x:0,y:groundAt(0,0),z:0,vx:0,vy:0,vz:0,heading:0,onGround:true,jumps:0,dashT:0,dashCD:0,inv:0,hearts:3,flip:0});
+  eggs.forEach(e=>{e.got=false;e.grp.visible=true;});
+  bones.forEach(b=>b.got=false);
+  pteros.forEach(p=>{ p.state="circle"; p.cd=rr(8,16); p.pos.set(rr(-100,100),45,rr(-100,100)); p.marker.visible=false; });
+  attacker=null; attackCD=14; attacksSeen=0; knockouts=0;
+  pteros.forEach(p=>{p.line.visible=false; p.g.rotation.z=0;});
+  score=0; eggsGot=0; elapsed=0; dayT=0.32; wasNight=false; toldHeal=false; camYaw=Math.PI;
+  renderHearts(); hudCache={};
+}
+
+function startGame(){
+  initAudio();
+  $("ovStart").hidden=true; $("ovEnd").hidden=true;
+  resetGame(); playing=true;
+  if (isTouch){ $("controls").hidden=false; $("stickHint").hidden=false; } else $("keys").hidden=false;
+  toast("FIND 15 GOLDEN EGGS<br><small>Follow the compass and the light beams</small>",3200);
+}
+function endGame(won){
+  playing=false;
+  $("controls").hidden=true; $("stickHint").hidden=true; stickEl.hidden=true; stickId=null; input.jx=input.jy=0;
+  const t = fmtTime(elapsed);
+  $("sEggs").textContent = `${eggsGot}/${EGG_COUNT}`; $("sScore").textContent = score; $("sTime").textContent = t;
+  if (won){
+    let best = "";
+    if (bestTime===null || elapsed<bestTime){ bestTime=elapsed; try{localStorage.setItem("duneRexBest",String(Math.round(elapsed)));}catch(e){} best=" That is a new best time."; }
+    else best = ` Best time: ${fmtTime(bestTime)}.`;
+    $("endTitle").textContent="ALL EGGS HOME";
+    $("endText").textContent=`Every golden egg is safe. The desert is quiet again.${best}`;
+  } else {
+    $("endTitle").textContent="THE DUNES WIN";
+    $("endText").textContent=`You ran out of hearts with ${EGG_COUNT-eggsGot} eggs still out there. Jump the cacti and stomp pterosaurs from above.`;
+  }
+  setTimeout(()=>{$("ovEnd").hidden=false;}, won?600:900);
+}
+function fmtTime(s){ s=Math.floor(s); return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`; }
+
+$("startBtn").addEventListener("click",startGame);
+$("startBtn").focus({preventScroll:true});
+$("againBtn").addEventListener("click",startGame);
+
+// ---------- Update: player ----------
+const SPEED = 10.5;
+function updatePlayer(dt){
+  // input
+  let jx=input.jx, jy=input.jy;
+  if (keys.has("a")||keys.has("arrowleft")) jx-=1;
+  if (keys.has("d")||keys.has("arrowright")) jx+=1;
+  if (keys.has("w")||keys.has("arrowup")) jy-=1;
+  if (keys.has("s")||keys.has("arrowdown")) jy+=1;
+  const m = Math.hypot(jx,jy); if (m>1){ jx/=m; jy/=m; }
+  if (!playing){ jx=jy=0; input.jump=false; input.dash=false; }
+
+  const fx=-Math.sin(camYaw), fz=-Math.cos(camYaw), rx=Math.cos(camYaw), rz=-Math.sin(camYaw);
+  let mx = fx*(-jy) + rx*jx, mz = fz*(-jy) + rz*jx;
+  const mag = Math.min(1,Math.hypot(mx,mz));
+  const inWater = Math.hypot(P.x-OASIS.x,P.z-OASIS.z) < OASIS.r+2 && P.y < WATER_Y+0.3;
+  const spd = SPEED * (inWater?0.6:1);
+
+  if (mag>0.08) P.heading = angLerp(P.heading, Math.atan2(mx,mz), Math.min(1,dt*12));
+
+  // dash
+  P.dashCD -= dt;
+  if (input.dash && P.dashCD<=0){ P.dashT=0.32; P.dashCD=1.1; sfx.dash(); emit(P.x,P.y+0.4,P.z,8,0xf6dcae,3,2,0.5); }
+  input.dash=false;
+  if (P.dashT>0){
+    P.dashT-=dt;
+    P.vx = Math.sin(P.heading)*30; P.vz = Math.cos(P.heading)*30;
+    if (!P.onGround) P.vy = Math.max(P.vy, 0);
+  } else {
+    const acc = P.onGround? 10 : 3.5;
+    P.vx = lerp(P.vx, mx*spd, Math.min(1,dt*acc));
+    P.vz = lerp(P.vz, mz*spd, Math.min(1,dt*acc));
+  }
+
+  // jump
+  P.coyote -= dt;
+  if (input.jump){
+    if (P.onGround || P.coyote>0){ P.vy=15; P.onGround=false; P.jumps=1; P.coyote=0; sfx.jump(); emit(P.x,P.y+0.1,P.z,5,0xe9c48a,2.5,2,0.5); }
+    else if (P.jumps<2){ P.vy=13.5; P.jumps=2; P.flip=0.0001; sfx.jump2(); emit(P.x,P.y+0.5,P.z,6,0xffffff,2,1,0.4,-2); }
+  }
+  input.jump=false;
+
+  P.vy -= 40*dt;
+  P.x += P.vx*dt; P.z += P.vz*dt; P.y += P.vy*dt;
+
+  // world edge
+  const dr = Math.hypot(P.x,P.z);
+  if (dr>W){ P.x*=W/dr; P.z*=W/dr; if(playing && Math.random()<dt*2) toast("THE DUNES GO ON FOREVER<br><small>Turn back</small>",1200); }
+
+  // solids push
+  for (const o of solids){
+    const dx=P.x-o.x, dz=P.z-o.z, d=Math.hypot(dx,dz), rad=o.r+0.55;
+    if (d<rad && P.y<o.top-0.4){
+      const nx=dx/(d||1), nz=dz/(d||1);
+      if (o.rock && P.y > o.top-1.6 && !P.onGround){
+        // Ledge grab: close enough to the top, so climb onto it.
+        const inR = Math.min(d, o.r*0.6); P.x=o.x+nx*inR; P.z=o.z+nz*inR; P.y=o.top; P.vy=0;
+        emit(P.x,P.y+0.1,P.z,5,0xe9c48a,2,2,0.4); continue;
+      }
+      P.x=o.x+nx*rad; P.z=o.z+nz*rad;
+      const vn=P.vx*nx+P.vz*nz; if(vn<0){P.vx-=vn*nx; P.vz-=vn*nz;}
+    }
+  }
+  // cacti
+  for (const c of cacti){
+    const dx=P.x-c.x, dz=P.z-c.z;
+    if (Math.abs(dx)>3||Math.abs(dz)>3) continue;
+    const d=Math.hypot(dx,dz), rad=c.r+0.55;
+    if (d<rad && P.y<c.top-0.15){
+      if (P.dashT>0 || P.inv<=0) hurt(c.x,c.z);
+      const nx=dx/(d||1), nz=dz/(d||1); P.x=c.x+nx*rad; P.z=c.z+nz*rad;
+    }
+  }
+
+  // ground
+  const g = groundAt(P.x,P.z);
+  const wasGround = P.onGround;
+  if (P.y <= g){
+    if (!wasGround && P.vy < -14){ emit(P.x,g+0.1,P.z,9,0xe9c48a,4,3,0.6); shake=Math.max(shake,0.12); }
+    P.y=g; P.vy=0; P.onGround=true; P.jumps=0; P.flip=0;
+  } else if (wasGround && P.vy<=0 && P.y-g<0.6){
+    P.y=g; P.vy=0;
+  } else {
+    if (wasGround){ P.coyote=0.12; }
+    P.onGround=false;
+  }
+
+  if (P.inv>0) P.inv-=dt;
+
+  // oasis healing
+  if (playing && Math.hypot(P.x-OASIS.x,P.z-OASIS.z) < OASIS.r+3){
+    if (P.hearts<P.maxHearts){ P.healT+=dt; if(P.healT>2.2){ P.healT=0; P.hearts++; renderHearts(); sfx.heal(); toast("+1 HEART",900); emit(P.x,P.y+2,P.z,8,0x7fe08a,1.5,3,0.8,1); } }
+    if (inWater && Math.hypot(P.vx,P.vz)>3 && Math.random()<dt*14) emit(P.x,WATER_Y+0.1,P.z,1,0xbdeef0,2,4,0.5,-12);
+  } else P.healT=0;
+
+  // running dust
+  const hs = Math.hypot(P.vx,P.vz);
+  if (P.onGround && hs>6 && !inWater && Math.random()<dt*(P.dashT>0?40:10)) emit(P.x-Math.sin(P.heading)*0.8,P.y+0.1,P.z-Math.cos(P.heading)*0.8,1,0xe9c48a,1,1.5,0.5);
+
+  // animate
+  rex.position.set(P.x,P.y,P.z);
+  rex.rotation.y = P.heading;
+  const k = Math.min(1,hs/9);
+  P.phase += dt*(4+hs*1.05);
+  if (P.onGround){
+    legs[0].rotation.x = Math.sin(P.phase)*0.85*k;
+    legs[1].rotation.x = -Math.sin(P.phase)*0.85*k;
+    rig.position.y = Math.abs(Math.sin(P.phase))*0.14*k;
+    rig.rotation.z = Math.sin(P.phase)*0.05*k;
+  } else {
+    legs[0].rotation.x = lerp(legs[0].rotation.x,-0.6,dt*8); legs[1].rotation.x = lerp(legs[1].rotation.x,0.3,dt*8);
+    rig.position.y = 0; rig.rotation.z = 0;
+  }
+  rig.rotation.x = P.dashT>0 ? 0.35 : 0.08*k;
+  if (P.flip>0){ P.flip+=dt/0.42; if(P.flip>=1) P.flip=0; }
+  rig.rotation.x += P.flip*Math.PI*2;
+  const tailSw = Math.sin(clock*(3+hs*0.4))*(0.15+0.12*k);
+  tailSegs.forEach((s,i)=>{ s.rotation.y = tailSw*(1+i*0.4); s.rotation.x = (P.onGround?-0.05:0.25)+i*0.04; });
+  headG.rotation.x = Math.sin(P.phase*2)*0.05*k;
+  jaw.rotation.x = P.dashT>0 ? 0.45 : (playing?0:Math.max(0,Math.sin(clock*1.5))*0.2);
+  rex.visible = !(P.inv>0 && Math.floor(P.inv*14)%2===0);
+  const sg = terrainH(P.x,P.z) > groundAt(P.x,P.z)-0.01 ? terrainH(P.x,P.z) : groundAt(P.x,P.z);
+  rexShadow.position.set(P.x, sg+0.06, P.z);
+  const hgt = P.y-sg; rexShadow.scale.setScalar(clamp(1-hgt*0.07,0.4,1)); rexShadow.material.opacity = clamp(0.3-hgt*0.02,0.08,0.3);
+}
+
+// ---------- Update: pickups ----------
+function updatePickups(dt){
+  if (!playing) return;
+  for (const b of bones){
+    if (b.got) continue;
+    const dx=P.x-b.x, dz=P.z-b.z;
+    if (dx*dx+dz*dz<2.6 && Math.abs(P.y+0.8-b.y)<2){ b.got=true; addScore(10); sfx.bone(); emit(b.x,b.y,b.z,6,0xfff6e4,2.5,4,0.5); }
+  }
+  for (const e of eggs){
+    if (e.got) continue;
+    const dx=P.x-e.x, dz=P.z-e.z, dy=(P.y+1)-e.y;
+    if (dx*dx+dz*dz<3.6 && Math.abs(dy)<2.2){
+      e.got=true; e.grp.visible=false; eggsGot++; addScore(500); sfx.egg(); shake=0.15;
+      emit(e.x,e.y,e.z,22,0xffcf3f,5,8,1.1);
+      if (eggsGot>=EGG_COUNT){ toast("ALL 15 EGGS!",2000); endGame(true); }
+      else toast(`GOLDEN EGG ${eggsGot}/${EGG_COUNT}<br><small>+500</small>`,1600);
+    }
+  }
+}
+
+// ---------- Update: pterosaurs ----------
+const _v = new THREE.Vector3();
+const cWarn = new THREE.Color(0xff3b2f), cLock = new THREE.Color(0xffb020);
+function endAttack(p, night){
+  if (attacker===p){ attacker=null; attackCD = night ? rr(2.5,4) : rr(4,7); }
+  p.marker.visible=false; p.line.visible=false;
+}
+function knockOut(p, how, dx, dz){
+  const night = nightness()>0.5;
+  p.state="stunned"; p.t=0; p.vel.set(dx*2,9,dz*2); endAttack(p, night);
+  sfx.bonk(); addScore(50); shake=0.18; knockouts++;
+  emit(p.pos.x,p.pos.y,p.pos.z,14,0xffcf3f,4,5,0.7);
+  let msg = how+" +50";
+  if (knockouts%3===0 && P.hearts<P.maxHearts){ P.hearts++; renderHearts(); sfx.heal(); msg += "<br><small>+1 HEART</small>"; }
+  toast(msg,1100);
+}
+function updatePteros(dt){
+  const night = nightness() > 0.5;
+  const active = !playing ? 0 : (night ? 4 : 2) + Math.min(1, Math.floor(eggsGot/8));
+  if (playing && !attacker) attackCD -= dt;
+  for (const p of pteros){
+    p.prev.copy(p.pos); p.t+=dt; p.flapT += dt;
+    const isActive = p.idx < active;
+    let flapRate = 7, flapAmp = 0.55;
+    if (p.state==="circle"){
+      p.cx = lerp(p.cx, P.x, Math.min(1,dt*0.35)); p.cz = lerp(p.cz, P.z, Math.min(1,dt*0.35));
+      p.ang += dt*p.spd/p.R;
+      const tx = p.cx+Math.cos(p.ang)*p.R, tz = p.cz+Math.sin(p.ang)*p.R;
+      const ty = terrainH(tx,tz) + p.alt + (isActive?0:45);
+      _v.set(tx,ty,tz); p.pos.lerp(_v, Math.min(1,dt*1.4));
+      p.cd -= dt;
+      const dxz = Math.hypot(p.pos.x-P.x,p.pos.z-P.z);
+      if (isActive && !attacker && attackCD<=0 && p.cd<=0 && dxz<45 && p.pos.y-P.y<30){
+        attacker=p; attacksSeen++;
+        p.state="windup"; p.t=0; p.locked=false; sfx.screech();
+        p.wu = attacksSeen<=2 ? 2.2 : (night ? 1.3 : 1.6);
+        p.tgt.set(P.x, 0, P.z);
+        p.marker.visible=true; p.line.visible=true;
+      }
+      flapAmp = 0.45;
+    } else if (p.state==="windup"){
+      p.pos.y += dt*2.5; flapRate = 16; flapAmp = 0.8;
+      // Tracks the dino for the first 60% of the wind-up, then locks so you can run out of the ring.
+      if (p.t < p.wu*0.6){ p.tgt.x = lerp(p.tgt.x, P.x, Math.min(1,dt*4)); p.tgt.z = lerp(p.tgt.z, P.z, Math.min(1,dt*4)); }
+      else if (!p.locked){ p.locked=true; sfx.kick(); }
+      p.prog = 0.5*p.t/p.wu;
+      if (p.t>p.wu){ p.state="dive"; p.t=0; p.tgt.y = groundAt(p.tgt.x,p.tgt.z)+1.2; p.d0 = Math.max(1,p.pos.distanceTo(p.tgt)); }
+    } else if (p.state==="dive"){
+      _v.copy(p.tgt).sub(p.pos); const d=_v.length();
+      _v.multiplyScalar(1/(d||1)); p.vel.copy(_v).multiplyScalar(night?25:21);
+      p.pos.addScaledVector(p.vel, dt);
+      p.prog = 0.5 + 0.5*clamp(1-d/p.d0,0,1);
+      flapAmp = 0.05;
+      if (d<1.2 || p.t>3){ p.state="climb"; p.t=0; endAttack(p, night); emit(p.tgt.x,p.tgt.y-1,p.tgt.z,8,0xe9c48a,3,3,0.5); }
+    } else if (p.state==="climb"){
+      p.vel.y = lerp(p.vel.y, 14, Math.min(1,dt*4));
+      p.pos.addScaledVector(p.vel, dt);
+      flapRate = 11; flapAmp = 0.75;
+      if (p.t>1.8){ p.state="circle"; p.cd = rr(3,8); p.ang = Math.atan2(p.pos.z-p.cz,p.pos.x-p.cx); }
+    } else if (p.state==="stunned"){
+      p.vel.y -= 30*dt; p.pos.addScaledVector(p.vel, dt);
+      p.g.rotation.z += dt*12; flapAmp=0;
+      if (p.pos.y < terrainH(p.pos.x,p.pos.z)){
+        emit(p.pos.x,p.pos.y+0.3,p.pos.z,10,0x6f5d8c,3,4,0.6);
+        const a=rr(0,Math.PI*2); p.pos.set(P.x+Math.cos(a)*90, 60, P.z+Math.sin(a)*90);
+        p.state="circle"; p.cd=rr(8,12); p.g.rotation.z=0;
+      }
+    }
+    // Fight back: any airborne contact from roughly level or above is a stomp; a dash smashes. Only a direct hit hurts.
+    if (playing && (p.state==="windup" || p.state==="dive" || (p.state==="climb" && p.t<0.3))){
+      const pc = P.y+1.3, dx=p.pos.x-P.x, dz=p.pos.z-P.z, dy=p.pos.y-pc;
+      const dist = Math.sqrt(dx*dx+dy*dy+dz*dz);
+      if (dist<STOMP_R && !P.onGround && pc > p.pos.y-1.2){
+        knockOut(p,"STOMP!",dx,dz); P.vy=15; P.jumps=1;
+      } else if (dist<STOMP_R && P.dashT>0){
+        knockOut(p,"SMASH!",dx,dz);
+      } else if (dist<HIT_R && p.state!=="windup"){
+        hurt(p.pos.x,p.pos.z);
+        if (p.state==="dive"){ p.state="climb"; p.t=0; endAttack(p, night); }
+      }
+    }
+    // orient
+    _v.copy(p.pos).sub(p.prev);
+    if (_v.lengthSq()>1e-5 && p.state!=="stunned"){
+      p.g.rotation.y = angLerp(p.g.rotation.y, Math.atan2(_v.x,_v.z), Math.min(1,dt*8));
+      const hz = Math.hypot(_v.x,_v.z);
+      p.g.rotation.x = lerp(p.g.rotation.x, clamp(-Math.atan2(_v.y,hz),-1.1,1.1)*0.8, Math.min(1,dt*6));
+    }
+    p.g.position.copy(p.pos);
+    const fl = Math.sin(p.flapT*flapRate);
+    p.wings.forEach(w=>{ w.piv.rotation.z = w.sx*fl*flapAmp + (p.state==="dive"? -w.sx*0.1:0); w.p2.rotation.z = w.sx*fl*flapAmp*0.6; w.piv.rotation.y = p.state==="dive"? -w.sx*0.7 : 0; });
+    // Attacker glows so it can be spotted in the sky, day or night.
+    const attacking = attacker===p;
+    const glow = attacking ? 0.55+0.45*Math.sin(clock*14) : (night?0.35:0);
+    p.mats.forEach(m=>{ m.emissive.setRGB(attacking?glow*0.9:glow*0.25, attacking?glow*0.25:glow*0.22, attacking?glow*0.1:glow*0.4); });
+    // Danger zone + aim line
+    if (p.marker.visible){
+      const gy = groundAt(p.tgt.x,p.tgt.z);
+      p.marker.position.set(p.tgt.x, gy+0.15, p.tgt.z);
+      const col = p.locked||p.state==="dive" ? cWarn : cLock;
+      p.marker.material.color.copy(col); p.fill.material.color.copy(col);
+      const s = 1 + Math.sin(clock*(p.locked?22:10))*0.06; p.marker.scale.set(s,s,s);
+      const f = Math.max(0.02,p.prog); p.fill.scale.set(f,f,1);
+      const la = p.line.geometry.attributes.position;
+      la.setXYZ(0,p.pos.x,p.pos.y,p.pos.z); la.setXYZ(1,p.tgt.x,gy+0.2,p.tgt.z); la.needsUpdate=true;
+    }
+    const sgy = terrainH(p.pos.x,p.pos.z);
+    p.sh.position.set(p.pos.x, sgy+0.07, p.pos.z);
+    const ph = p.pos.y - sgy; p.sh.visible = ph<40; p.sh.material.opacity = clamp(0.4-ph*0.008,0.08,0.4); p.sh.scale.setScalar(clamp(1.3-ph*0.02,0.5,1.3));
+  }
+}
+
+// ---------- Update: weeds ----------
+function updateWeeds(dt){
+  const wx=3.2, wz=1.4;
+  for (const w of weeds){
+    w.kx*=Math.exp(-dt*1.5); w.kz*=Math.exp(-dt*1.5);
+    w.x += (wx+w.kx)*dt; w.z += (wz+w.kz)*dt;
+    if (w.x>W) w.x=-W; if (w.x<-W) w.x=W; if (w.z>W) w.z=-W; if (w.z<-W) w.z=W;
+    w.kvy -= 25*dt; w.ky = Math.max(0, w.ky + w.kvy*dt); if (w.ky===0) w.kvy=0;
+    const gy = terrainH(w.x,w.z);
+    w.g.position.set(w.x, gy+0.9+Math.abs(Math.sin(clock*3+w.ph))*0.5+w.ky, w.z);
+    w.g.rotation.z -= dt*(wx+w.kx)*1.1; w.g.rotation.x += dt*(wz+w.kz)*1.1;
+    w.cd-=dt;
+    if (playing && w.cd<=0){
+      const dx=w.x-P.x, dz=w.z-P.z, d=Math.hypot(dx,dz);
+      if (d<1.9 && Math.abs(P.y+0.9-w.g.position.y)<2){
+        const f = 10+Math.hypot(P.vx,P.vz); w.kx=dx/(d||1)*f; w.kz=dz/(d||1)*f; w.kvy=9; w.cd=0.8;
+        addScore(5); sfx.kick(); emit(w.x,gy+1,w.z,5,0xa77a45,2,3,0.5);
+      }
+    }
+  }
+}
+
+// ---------- Update: sky ----------
+const cDay=new THREE.Color(0x9fd8ea), cDusk=new THREE.Color(0xf3a26b), cNight=new THREE.Color(0x34407a), tmpC=new THREE.Color();
+function updateSky(dt){
+  if (playing) dayT = (dayT + dt/170) % 1; else dayT = (dayT + dt/400) % 1;
+  const a = (dayT-0.25)*Math.PI*2, elev = Math.sin(a);
+  const n = nightness();
+  const dusk = clamp(1-Math.abs(elev)/0.28,0,1);
+  tmpC.copy(cDay).lerp(cNight, n).lerp(cDusk, dusk*0.55);
+  skyCol.copy(tmpC); scene.fog.color.copy(tmpC);
+  scene.fog.near = lerp(55,45,n); scene.fog.far = lerp(230,190,n);
+  // Bright moonlight at night so the dunes stay readable.
+  sun.intensity = lerp(0.95,0.55,n); hemi.intensity = lerp(0.78,0.72,n);
+  sun.color.set(n>0.5?0xaec0ff:(dusk>0.3?0xffc28a:0xfff0d0));
+  hemi.color.setHex(n>0.5?0xb4bdf5:0xfff4dc); hemi.groundColor.setHex(n>0.5?0x8a7a7a:0xc9925a);
+  lamp.intensity = n*0.8; lamp.position.set(P.x,P.y+5,P.z);
+  const sx = Math.cos(a)*420, sy = elev*420;
+  sun.position.set(P.x+sx, Math.max(30,sy), P.z+120);
+  sunDisc.position.set(camera.position.x+sx, camera.position.y+sy, camera.position.z+150);
+  moonDisc.position.set(camera.position.x-sx, camera.position.y-sy, camera.position.z-150);
+  stars.position.copy(camera.position);
+  stars.material.opacity = n*0.95;
+  for (const c of clouds){ c.position.x += dt*2.5; if (c.position.x-P.x>260) c.position.x-=520; }
+  const isNight = n>0.5;
+  if (playing && isNight!==wasNight){
+    toast(isNight?"NIGHT FALLS<br><small>More pterosaurs are hunting</small>":"SUNRISE<br><small>The skies calm down</small>",2400);
+  }
+  wasNight = isNight;
+  setText("clock", isNight?"NIGHT":(dusk>0.4?(Math.cos(a)>0?"DAWN":"DUSK"):"DAY"));
+}
+
+// ---------- Camera ----------
+const camTarget = new THREE.Vector3();
+function updateCamera(dt){
+  if (!playing){ camYaw += dt*0.12; }
+  else {
+    const hs = Math.hypot(P.vx,P.vz);
+    let fwd = -input.jy; if (keys.has("w")||keys.has("arrowup")) fwd=1;
+    if (clock-lastLook>1.6 && hs>3 && fwd>0.2) camYaw = angLerp(camYaw, P.heading+Math.PI, Math.min(1,dt*0.9*fwd));
+  }
+  // Follow sideways tightly, but let the camera lag on height so jumps read on screen.
+  camTarget.x = lerp(camTarget.x, P.x, Math.min(1,dt*10));
+  camTarget.z = lerp(camTarget.z, P.z, Math.min(1,dt*10));
+  camTarget.y = lerp(camTarget.y, P.y+1.8, Math.min(1,dt*(P.onGround?6:1.6)));
+  const wantFov = (window.innerWidth<window.innerHeight?72:60) + (P.dashT>0?12:0);
+  if (Math.abs(camera.fov-wantFov)>0.05){ camera.fov = lerp(camera.fov,wantFov,Math.min(1,dt*10)); camera.updateProjectionMatrix(); }
+  const cp = Math.cos(camPitch), d = playing?camDist:16;
+  let cx = camTarget.x + Math.sin(camYaw)*cp*d, cz = camTarget.z + Math.cos(camYaw)*cp*d, cy = camTarget.y + Math.sin(camPitch)*d;
+  cy = Math.max(cy, terrainH(cx,cz)+1.2);
+  camera.position.set(cx,cy,cz);
+  if (shake>0){ shake-=dt; camera.position.x += rr(-1,1)*shake; camera.position.y += rr(-1,1)*shake; }
+  camera.lookAt(camTarget);
+}
+
+// ---------- HUD update ----------
+function updateHUD(){
+  setText("eggs", `${eggsGot}/${EGG_COUNT}`);
+  setText("score", String(score));
+  let best=null, bd=Infinity;
+  for (const e of eggs){ if (e.got) continue; const d=Math.hypot(e.x-P.x,e.z-P.z); if (d<bd){bd=d;best=e;} }
+  if (best){
+    const dx=best.x-P.x, dz=best.z-P.z;
+    const fx=-Math.sin(camYaw), fz=-Math.cos(camYaw), rx=Math.cos(camYaw), rz=-Math.sin(camYaw);
+    const ang = Math.atan2(dx*rx+dz*rz, dx*fx+dz*fz);
+    $("arrow").style.transform = `rotate(${ang}rad)`;
+    setText("dist", `EGG ${Math.round(bd)}m`);
+  } else setText("dist","DONE");
+  $("bDash").classList.toggle("cool", P.dashCD>0);
+  const w = playing && attacker && (attacker.state==="windup"||attacker.state==="dive") ? attacker : null;
+  $("warn").hidden = !w;
+  if (w){
+    const dx=w.pos.x-P.x, dz=w.pos.z-P.z;
+    const fx=-Math.sin(camYaw), fz=-Math.cos(camYaw), rx=Math.cos(camYaw), rz=-Math.sin(camYaw);
+    $("warnArrow").style.transform = `rotate(${Math.atan2(dx*rx+dz*rz, dx*fx+dz*fz)}rad)`;
+    const inZone = Math.hypot(P.x-w.tgt.x,P.z-w.tgt.z) < 2.5;
+    const tip = attacksSeen<=3 ? "<br>Run out of the ring, or jump into it to stomp. DASH smashes it too." : "";
+    const html = (inZone ? "<b>YOU'RE IN THE RING!</b>" : "<b>PTERO DIVING</b>") + tip;
+    if (hudCache.warn!==html){ hudCache.warn=html; $("warnText").innerHTML = html; }
+  }
+}
+
+// ---------- Hot reload state ----------
+const hot = window.claude?.hot;
+try { hot?.snapshot?.(()=>({playing, score, eggsGot, elapsed, dayT, P:{x:P.x,y:P.y,z:P.z,hearts:P.hearts}, eggs:eggs.map(e=>e.got), bones:bones.map(b=>b.got)})); } catch(e){}
+function restore(data){
+  if (!data || !data.playing) return;
+  try{
+    $("ovStart").hidden=true; playing=true;
+    score=data.score||0; eggsGot=data.eggsGot||0; elapsed=data.elapsed||0; dayT=data.dayT??dayT;
+    Object.assign(P, data.P||{});
+    (data.eggs||[]).forEach((g,i)=>{ if(eggs[i]&&g){eggs[i].got=true; eggs[i].grp.visible=false;} });
+    (data.bones||[]).forEach((g,i)=>{ if(bones[i]) bones[i].got=g; });
+    if (isTouch) $("controls").hidden=false; else $("keys").hidden=false;
+  }catch(e){}
+}
+
+// ---------- Loop ----------
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(0.05, (now-last)/1000); last = now; clock += dt;
+  if (playing) elapsed += dt;
+  updatePlayer(dt);
+  updatePickups(dt);
+  updatePteros(dt);
+  updateWeeds(dt);
+  updateParts(dt);
+  updateBones(clock);
+  for (const e of eggs){ if(!e.got){ e.egg.position.y = Math.sin(clock*2+e.x)*0.25; e.egg.rotation.y = clock*1.2; } }
+  updateCamera(dt);
+  updateSky(dt);
+  updateHUD();
+  renderer.render(scene,camera);
+  requestAnimationFrame(frame);
+}
+// Test hook for the Playwright suite. Only exists when the URL has ?test.
+if (new URLSearchParams(location.search).has("test")){
+  window.__dr = {P, input, pteros, solids, eggs, bones, terrainH, groundAt, endGame, hurt,
+    get playing(){return playing}, get attacker(){return attacker}, set attackCD(v){attackCD=v},
+    get clock(){return clock}, get dayT(){return dayT}, set dayT(v){dayT=v}, get score(){return score}, get eggsGot(){return eggsGot},
+    get camYaw(){return camYaw}, set camYaw(v){camYaw=v; lastLook=clock;}, get camPitch(){return camPitch}, get camDist(){return camDist}, get muted(){return muted}, nightness};
+}
+function boot(data){
+  renderHearts();
+  P.y = groundAt(0,0);
+  restore(data);
+  requestAnimationFrame(t=>{last=t; frame(t);});
+}
+if (hot?.ready) hot.ready(boot); else boot(hot?.data ?? {});
+})();
+</script>
+</body>
+</html>

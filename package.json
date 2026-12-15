@@ -1,0 +1,19 @@
+{
+  "name": "dune-rex",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Open-world 3D desert game starring a pixel T-rex. Single static index.html.",
+  "type": "module",
+  "engines": { "node": ">=20.11" },
+  "scripts": {
+    "serve": "node scripts/serve.mjs",
+    "check": "node scripts/check-html.mjs",
+    "test": "playwright test",
+    "test:desktop": "playwright test --project=desktop",
+    "test:mobile": "playwright test --project=mobile",
+    "ci": "npm run check && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}
